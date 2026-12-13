@@ -4,7 +4,7 @@ Repositori backend REST API untuk proyek akhir mata kuliah **Pengembangan Aplika
 
 Acuan spesifikasi:
 - **Kebutuhan & aturan bisnis:** `SRS_Savers_v0.4.pdf`
-- **Kontrak integrasi Android–backend:** `API_CONTRACT_v0.3.md`
+- **Kontrak integrasi Android–backend:** [`docs/API_CONTRACT_v0.4.md`](docs/API_CONTRACT_v0.4.md)
 
 ---
 
@@ -26,6 +26,8 @@ Loader `.env` dan test runner menggunakan modul bawaan Node.js 22 (`node:fs`, `n
 
 ```text
 0216_API_Savers/
+├── docs/
+│   └── API_CONTRACT_v0.4.md        # Kontrak REST API Android–backend (v0.4)
 ├── src/
 │   ├── config/
 │   │   └── env.js                  # Loader .env lokal & validasi environment fail-fast
@@ -141,7 +143,7 @@ Loader `.env` dan test runner menggunakan modul bawaan Node.js 22 (`node:fs`, `n
 - [x] Validasi environment saat startup (termasuk proteksi `ENABLE_PLAN_SIMULATION=false` di `production`)
 - [x] Konfigurasi koneksi `pg.Pool` dan graceful shutdown
 - [x] Endpoint health check `GET /api/health`
-- [x] Middleware JSON, penanganan 404, dan amplop error sesuai `API_CONTRACT_v0.3.md`
+- [x] Middleware JSON, penanganan 404, dan amplop error sesuai [`docs/API_CONTRACT_v0.4.md`](docs/API_CONTRACT_v0.4.md)
 - [x] `.env.example`, `.gitignore`, dan tes otomatis kerangka dasar (`npm test`)
 
 ### Belum Diimplementasikan (Tahap Berikutnya)
