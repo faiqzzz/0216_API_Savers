@@ -1,0 +1,24 @@
+# Dependencies
+node_modules/
+
+# Environment variables (secret lokal tidak boleh masuk Git)
+.env
+.env.*
+!.env.example
+
+# Logs & runtime artifacts
+logs/
+*.log
+npm-debug.log*
+
+# Test coverage & temporary files
+coverage/
+tmp/
+*.tmp
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
