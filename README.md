@@ -14,11 +14,13 @@ Acuan spesifikasi:
 - **npm** (paket bawaan Node.js 22)
 - **PostgreSQL cloud** (misalnya Neon atau Supabase) yang dapat diakses melalui URI `DATABASE_URL`
 
-Dependensi runtime yang digunakan pada tahap kerangka dasar sengaja dijaga minimal:
+Dependensi runtime yang digunakan dijaga minimal:
 - `express@4.21.2` — framework HTTP REST API
 - `pg` — driver resmi PostgreSQL (tanpa ORM)
+- `bcryptjs` — hashing kata sandi bcrypt (cost 12) sesuai SRS v0.4
+- `jsonwebtoken` — penandatanganan dan verifikasi Access Token JWT (HS256)
 
-Loader `.env` dan test runner menggunakan modul bawaan Node.js 22 (`node:fs`, `node:test`, `node --watch`) sehingga tidak diperlukan dependensi tambahan.
+Loader `.env`, hashing SHA-256 (`node:crypto`), rate limiter IP, dan test runner (`node:test`) menggunakan modul bawaan Node.js 22.
 
 ---
 
@@ -138,19 +140,16 @@ Loader `.env` dan test runner menggunakan modul bawaan Node.js 22 (`node:fs`, `n
 
 ## Status Pekerjaan
 
-### Selesai (Tahap 1 — Kerangka Backend Dasar)
+### Selesai (Tahap 1 & Tahap 2 — Kerangka Dasar, Schema PostgreSQL & Autentikasi)
 - [x] Inisialisasi repositori `0216_API_Savers` dengan Node.js 22 ESM, `express@4.21.2`, dan `pg`
-- [x] Pemisahan struktur `src/` (`config`, `db`, `middleware`, `routes`, `services`, `utils`, `app`, `server`)
-- [x] Validasi environment saat startup (termasuk proteksi `ENABLE_PLAN_SIMULATION=false` di `production`)
-- [x] Konfigurasi koneksi `pg.Pool` dan graceful shutdown
-- [x] Endpoint health check `GET /api/health`
-- [x] Middleware JSON, penanganan 404, dan amplop error sesuai [`docs/API_CONTRACT_v0.5.md`](docs/API_CONTRACT_v0.5.md)
-- [x] `.env.example`, `.gitignore`, dan tes otomatis kerangka dasar (`npm test`)
+- [x] Pemisahan struktur `src/` (`config`, `db`, `middleware`, `repositories`, `routes`, `services`, `utils`, `validators`, `app`, `server`)
+- [x] Validasi environment saat startup (termasuk `JWT_ACCESS_SECRET` dan proteksi `ENABLE_PLAN_SIMULATION=false` di `production`)
+- [x] Migrasi SQL 7 tabel SRS (`db/migrations/001_initial_schema.sql`), composite FK ownership, fungsi rekonsiliasi saldo target, dan seed kategori bawaan idempoten (`db/seeds/001_default_categories.sql`) beserta runner `npm run db:migrate` & `npm run db:seed`
+- [x] Endpoint autentikasi (`POST /api/auth/register`, `/login`, `/refresh`, `/logout`, `/switch-plan`), bcrypt cost 12, SHA-256 refresh token rotation + deteksi replay fail-closed, rate limit IP + `Retry-After`, serta middleware JWT, akun aktif, dan verifikasi role `PRO` langsung di PostgreSQL
+- [x] Endpoint health check `GET /api/health`, middleware JSON, penanganan 404, amplop error sesuai [`docs/API_CONTRACT_v0.5.md`](docs/API_CONTRACT_v0.5.md), dan suite uji otomatis (`npm test`)
 
 ### Belum Diimplementasikan (Tahap Berikutnya)
-- [ ] Migrasi dan skema 7 tabel PostgreSQL (SRS v0.4) serta seed kategori bawaan
-- [ ] Autentikasi (`register`, `login`, `refresh`, `logout`, JWT, bcrypt, rate limiting)
-- [ ] Simulasi perubahan paket (`POST /api/auth/switch-plan`) dan RBAC `STANDARD` / `PRO` berbasis role database
-- [ ] Endpoint Profil, Dashboard, Kategori, Target Tabungan, Transaksi (rekonsiliasi atomik & idempotensi)
+- [ ] Eksekusi & verifikasi `npm run db:migrate` dan `npm run db:seed` langsung terhadap instance PostgreSQL cloud aktual (menunggu `DATABASE_URL` cloud)
+- [ ] Endpoint Profil (`GET`/`PATCH /api/profile`) dan Dashboard (`GET /api/dashboard`)
+- [ ] Endpoint CRUDS Kategori, Target Tabungan, dan Transaksi (rekonsiliasi atomik & idempotensi)
 - [ ] Endpoint fitur PRO: Rencana Setoran Berkala, Anggaran Bulanan, dan Snapshot Laporan (`csv`/`pdf`)
-- [ ] Verifikasi koneksi langsung terhadap instance PostgreSQL cloud aktual

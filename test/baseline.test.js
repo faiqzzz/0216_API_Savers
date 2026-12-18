@@ -9,6 +9,8 @@ const BASE_TEST_ENV = {
   PORT: '0',
   DATABASE_URL: 'postgresql://savers_user:dummy_pass@localhost:5432/savers_test',
   DATABASE_SSL: 'false',
+  JWT_ACCESS_SECRET: 'test-only-jwt-secret-key-minimum-32-chars',
+  BCRYPT_COST: '4',
   ENABLE_PLAN_SIMULATION: 'false',
 };
 
@@ -61,6 +63,7 @@ test('loadConfig menerima konfigurasi valid dan membekukan objek config', () => 
   const config = loadConfig({
     ...BASE_TEST_ENV,
     PORT: '4000',
+    BCRYPT_COST: '12',
     ENABLE_PLAN_SIMULATION: 'true',
     NODE_ENV: 'development',
   });

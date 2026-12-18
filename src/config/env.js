@@ -111,6 +111,23 @@ function validateDatabaseUrl(rawValue, errors) {
   return trimmed;
 }
 
+function validateJwtSecret(rawValue, nodeEnv, errors) {
+  const trimmed = rawValue === undefined ? '' : String(rawValue).trim();
+  const minLength = nodeEnv === 'production' || nodeEnv === 'demo' ? 32 : 16;
+
+  if (!trimmed) {
+    errors.push(`JWT_ACCESS_SECRET wajib diisi (minimal ${minLength} karakter).`);
+    return '';
+  }
+
+  if (trimmed.length < minLength) {
+    errors.push(`JWT_ACCESS_SECRET minimal ${minLength} karakter untuk environment ${nodeEnv}.`);
+    return '';
+  }
+
+  return trimmed;
+}
+
 /**
  * Memvalidasi seluruh konfigurasi environment saat startup (fail-fast).
  */
@@ -173,6 +190,38 @@ export function loadConfig(envSource, options = {}) {
     errors,
   );
 
+  const jwtAccessSecret = validateJwtSecret(mergedEnv.JWT_ACCESS_SECRET, nodeEnv, errors);
+  const jwtAccessTtlSeconds = parseInteger(
+    mergedEnv.JWT_ACCESS_TTL_SECONDS,
+    'JWT_ACCESS_TTL_SECONDS',
+    { defaultValue: 900, min: 60, max: 3600 },
+    errors,
+  );
+  const refreshTokenTtlDays = parseInteger(
+    mergedEnv.REFRESH_TOKEN_TTL_DAYS,
+    'REFRESH_TOKEN_TTL_DAYS',
+    { defaultValue: 7, min: 1, max: 30 },
+    errors,
+  );
+  const bcryptCost = parseInteger(
+    mergedEnv.BCRYPT_COST,
+    'BCRYPT_COST',
+    { defaultValue: 12, min: nodeEnv === 'test' ? 4 : 10, max: 15 },
+    errors,
+  );
+  const authRateLimitMax = parseInteger(
+    mergedEnv.AUTH_RATE_LIMIT_MAX,
+    'AUTH_RATE_LIMIT_MAX',
+    { defaultValue: 10, min: 1, max: 1000 },
+    errors,
+  );
+  const authRateLimitWindowSeconds = parseInteger(
+    mergedEnv.AUTH_RATE_LIMIT_WINDOW_SECONDS,
+    'AUTH_RATE_LIMIT_WINDOW_SECONDS',
+    { defaultValue: 60, min: 1, max: 3600 },
+    errors,
+  );
+
   const enablePlanSimulation = parseBoolean(
     mergedEnv.ENABLE_PLAN_SIMULATION,
     'ENABLE_PLAN_SIMULATION',
@@ -209,6 +258,14 @@ export function loadConfig(envSource, options = {}) {
       poolMax,
       connectionTimeoutMs,
       idleTimeoutMs,
+    }),
+    auth: Object.freeze({
+      jwtAccessSecret,
+      jwtAccessTtlSeconds,
+      refreshTokenTtlDays,
+      bcryptCost,
+      rateLimitMax: authRateLimitMax,
+      rateLimitWindowSeconds: authRateLimitWindowSeconds,
     }),
     features: Object.freeze({
       enablePlanSimulation,

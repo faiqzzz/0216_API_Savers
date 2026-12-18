@@ -5,7 +5,7 @@ import { createApp } from './app.js';
 function startServer() {
   const config = loadConfig();
   const pool = createDatabasePool(config.db);
-  const app = createApp(config);
+  const app = createApp(config, { pool });
 
   const server = app.listen(config.http.port, () => {
     console.log(

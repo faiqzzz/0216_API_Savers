@@ -16,7 +16,9 @@
     "db:seed": "node src/db/seed.js"
   },
   "dependencies": {
+    "bcryptjs": "^3.0.3",
     "express": "4.21.2",
+    "jsonwebtoken": "^9.0.3",
     "pg": "^8.13.1"
   }
 }
