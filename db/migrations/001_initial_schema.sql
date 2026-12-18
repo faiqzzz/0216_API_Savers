@@ -207,7 +207,7 @@ CREATE TABLE IF NOT EXISTS monthly_budgets (
     CONSTRAINT fk_monthly_budgets_category FOREIGN KEY (category_id)
         REFERENCES categories(id) ON DELETE RESTRICT,
     CONSTRAINT chk_monthly_budgets_period_month CHECK (period_month BETWEEN 1 AND 12),
-    CONSTRAINT chk_monthly_budgets_period_year CHECK (period_year BETWEEN 2024 AND 2100),
+    CONSTRAINT chk_monthly_budgets_period_year CHECK (period_year >= 2024),
     CONSTRAINT chk_monthly_budgets_limit_amount CHECK (limit_amount > 0),
     CONSTRAINT chk_monthly_budgets_alert_rules_jsonb CHECK (
         jsonb_typeof(alert_rules) = 'object'

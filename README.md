@@ -144,9 +144,12 @@ Loader `.env`, hashing SHA-256 (`node:crypto`), rate limiter IP, dan test runner
 - [x] Inisialisasi repositori `0216_API_Savers` dengan Node.js 22 ESM, `express@4.21.2`, dan `pg`
 - [x] Pemisahan struktur `src/` (`config`, `db`, `middleware`, `repositories`, `routes`, `services`, `utils`, `validators`, `app`, `server`)
 - [x] Validasi environment saat startup (termasuk `JWT_ACCESS_SECRET` dan proteksi `ENABLE_PLAN_SIMULATION=false` di `production`)
-- [x] Migrasi SQL 7 tabel SRS (`db/migrations/001_initial_schema.sql`), composite FK ownership, fungsi rekonsiliasi saldo target, dan seed kategori bawaan idempoten (`db/seeds/001_default_categories.sql`) beserta runner `npm run db:migrate` & `npm run db:seed`
+- [x] Migrasi SQL 7 tabel data domain SRS (`db/migrations/001_initial_schema.sql`), composite FK ownership, fungsi rekonsiliasi saldo target, dan seed kategori bawaan idempoten (`db/seeds/001_default_categories.sql`) beserta runner `npm run db:migrate` & `npm run db:seed`
 - [x] Endpoint autentikasi (`POST /api/auth/register`, `/login`, `/refresh`, `/logout`, `/switch-plan`), bcrypt cost 12, SHA-256 refresh token rotation + deteksi replay fail-closed, rate limit IP + `Retry-After`, serta middleware JWT, akun aktif, dan verifikasi role `PRO` langsung di PostgreSQL
 - [x] Endpoint health check `GET /api/health`, middleware JSON, penanganan 404, amplop error sesuai [`docs/API_CONTRACT_v0.5.md`](docs/API_CONTRACT_v0.5.md), dan suite uji otomatis (`npm test`)
+
+### Catatan Struktur Tabel PostgreSQL
+Database Savers terdiri atas **7 tabel data domain sesuai SRS v0.4** (`users`, `refresh_tokens`, `categories`, `saving_targets`, `transactions`, `recurring_plans`, `monthly_budgets`) dan **1 tabel teknis/metadata `schema_migrations`** yang dibuat oleh `src/db/migrate.js` semata-mata untuk melacak riwayat migrasi agar `npm run db:migrate` bersifat idempoten. Tabel `schema_migrations` bukan entitas bisnis dan tidak dihitung sebagai bagian dari ERD/RAT SRS.
 
 ### Belum Diimplementasikan (Tahap Berikutnya)
 - [ ] Eksekusi & verifikasi `npm run db:migrate` dan `npm run db:seed` langsung terhadap instance PostgreSQL cloud aktual (menunggu `DATABASE_URL` cloud)

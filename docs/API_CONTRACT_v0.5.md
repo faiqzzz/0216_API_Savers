@@ -299,7 +299,7 @@ Resource `monthly_budgets`: `id`, `user_id`, `category_id`, `period_month`, `per
 
 - Semua operasi endpoint memeriksa role aktif PRO langsung di PostgreSQL; STANDARD mendapat `403`.
 - `category_id` harus kategori EXPENSE bawaan atau milik pengguna yang sama.
-- `period_month`: 1–12; `period_year`: 2024–2100; `limit_amount`: `0.01`–`9,999,999,999,999.99`.
+- `period_month`: 1–12; `period_year`: `>= 2024` (tanpa batas maksimum, sesuai SRS v0.4); `limit_amount`: `0.01`–`9,999,999,999,999.99`.
 - Kombinasi `(user_id, category_id, period_month, period_year)` unik; duplikasi `409`.
 - `alert_rules` maksimal 16 KB; `{}` atau tidak dikirim saat create dinormalisasi menjadi `{"warning_percent":80,"critical_percent":100}`. Syarat: angka dan `0 <= warning_percent < critical_percent <= 100`.
 - `spent_amount` adalah jumlah EXPENSE untuk kategori dan bulan/tahun di `Asia/Jakarta`; perubahan transaksi langsung tercermin. `remaining_amount` boleh negatif. `usage_percent` boleh di atas 100; `alert_status` ialah `NORMAL`, `WARNING`, atau `CRITICAL` sesuai ambang.
