@@ -3,6 +3,7 @@ import { createAuthRouter } from './authRoutes.js';
 import { createCategoryRouter } from './categoryRoutes.js';
 import { createDashboardRouter } from './dashboardRoutes.js';
 import { createHealthRouter } from './healthRoutes.js';
+import { createProfileRouter } from './profileRoutes.js';
 import { createTargetRouter } from './targetRoutes.js';
 import { createTransactionRouter } from './transactionRoutes.js';
 import { createAuthService } from '../services/authService.js';
@@ -12,6 +13,7 @@ export function createApiRouter(config, {
   authRepository,
   categoryRepository,
   dashboardRepository,
+  profileRepository,
   targetRepository,
   transactionRepository,
 } = {}) {
@@ -26,6 +28,12 @@ export function createApiRouter(config, {
   if (authRepository && dashboardRepository) {
     router.use('/dashboard', createDashboardRouter({
       authConfig: config.auth, authRepository, dashboardRepository,
+    }));
+  }
+
+  if (authRepository && profileRepository) {
+    router.use('/profile', createProfileRouter({
+      authConfig: config.auth, authRepository, profileRepository,
     }));
   }
 

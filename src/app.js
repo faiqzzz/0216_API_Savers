@@ -3,6 +3,7 @@ import { createApiRouter } from './routes/index.js';
 import { createAuthRepository } from './repositories/authRepository.js';
 import { createCategoryRepository } from './repositories/categoryRepository.js';
 import { createDashboardRepository } from './repositories/dashboardRepository.js';
+import { createProfileRepository } from './repositories/profileRepository.js';
 import { createTargetRepository } from './repositories/targetRepository.js';
 import { createTransactionRepository } from './repositories/transactionRepository.js';
 import { notFoundHandler } from './middleware/notFoundHandler.js';
@@ -13,6 +14,7 @@ export function createApp(config, {
   authRepository = null,
   categoryRepository = null,
   dashboardRepository = null,
+  profileRepository = null,
   targetRepository = null,
   transactionRepository = null,
 } = {}) {
@@ -20,6 +22,7 @@ export function createApp(config, {
   const resolvedAuthRepository = authRepository || (pool ? createAuthRepository(pool) : null);
   const resolvedCategoryRepository = categoryRepository || (pool ? createCategoryRepository(pool) : null);
   const resolvedDashboardRepository = dashboardRepository || (pool ? createDashboardRepository(pool) : null);
+  const resolvedProfileRepository = profileRepository || (pool ? createProfileRepository(pool) : null);
   const resolvedTargetRepository = targetRepository || (pool ? createTargetRepository(pool) : null);
   const resolvedTransactionRepository = transactionRepository || (pool ? createTransactionRepository(pool) : null);
 
@@ -29,6 +32,7 @@ export function createApp(config, {
     authRepository: resolvedAuthRepository,
     categoryRepository: resolvedCategoryRepository,
     dashboardRepository: resolvedDashboardRepository,
+    profileRepository: resolvedProfileRepository,
     targetRepository: resolvedTargetRepository,
     transactionRepository: resolvedTransactionRepository,
   }));
