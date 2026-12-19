@@ -32,7 +32,13 @@ export function createTargetRouter({ authConfig, authRepository, targetRepositor
   router.get('/:id', asyncHandler(async (req, res) => {
     validateId(req.params.id);
     const target = await targetRepository.getForUser(req.currentUser.id, req.params.id);
-    if (!target) throw new AppError(404, 'TARGET_NOT_FOUND', 'Target tabungan tidak ditemukan.');
+    if (!target) {
+      const exists = await targetRepository.existsById(req.params.id);
+      if (exists) {
+        throw new AppError(403, 'FORBIDDEN', 'Anda tidak memiliki akses ke target tabungan ini.');
+      }
+      throw new AppError(404, 'TARGET_NOT_FOUND', 'Target tabungan tidak ditemukan.');
+    }
     return sendSuccess(res, target);
   }));
 

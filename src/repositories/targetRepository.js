@@ -33,6 +33,11 @@ export function createTargetRepository(pool) {
       return result.rows[0] || null;
     },
 
+    async existsById(targetId) {
+      const result = await pool.query('SELECT 1 FROM saving_targets WHERE id = $1', [targetId]);
+      return result.rowCount > 0;
+    },
+
     async createForUser(userId, input) {
       const client = await pool.connect();
       try {

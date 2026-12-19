@@ -66,7 +66,26 @@ function throwValidation(errors) {
   }
 }
 
+function parsePaginationNumber(rawValue, defaultValue) {
+  if (rawValue === undefined) return defaultValue;
+  if (typeof rawValue === 'string' && rawValue.trim() === '') return Number.NaN;
+  return Number(rawValue);
+}
+
 export function validateTargetListQuery(query) {
+  const paginationErrors = {};
+  const limit = parsePaginationNumber(query.limit, 100);
+  const offset = parsePaginationNumber(query.offset, 0);
+  if (!Number.isInteger(limit) || limit < 1 || limit > 100) {
+    paginationErrors.limit = 'limit harus berupa bilangan bulat antara 1 dan 100.';
+  }
+  if (!Number.isInteger(offset) || offset < 0) {
+    paginationErrors.offset = 'offset harus berupa bilangan bulat nonnegatif.';
+  }
+  if (Object.keys(paginationErrors).length) {
+    throw new AppError(400, 'INVALID_QUERY', 'Parameter pagination tidak valid.', paginationErrors);
+  }
+
   const errors = {};
   const q = typeof query.q === 'string' ? query.q.trim() : '';
   if (q.length > 120) errors.q = 'Pencarian maksimal 120 karakter.';
@@ -79,10 +98,6 @@ export function validateTargetListQuery(query) {
     validateUuid(query.category_id, 'category_id', errors);
     categoryId = query.category_id;
   }
-  const limit = query.limit === undefined ? 100 : Number(query.limit);
-  const offset = query.offset === undefined ? 0 : Number(query.offset);
-  if (!Number.isInteger(limit) || limit < 1 || limit > 100) errors.limit = 'limit harus antara 1 dan 100.';
-  if (!Number.isInteger(offset) || offset < 0) errors.offset = 'offset harus bilangan bulat nonnegatif.';
   throwValidation(errors);
   return { q, status, categoryId, limit, offset };
 }
