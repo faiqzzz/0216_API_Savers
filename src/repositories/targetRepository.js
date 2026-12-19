@@ -124,16 +124,15 @@ export function createTargetRepository(pool) {
           });
         }
 
-        if (input.deadline !== existing.deadline) {
-          const dateCheck = await client.query(
-            `SELECT $1::date >= (NOW() AT TIME ZONE 'Asia/Jakarta')::date AS valid`,
-            [input.deadline],
-          );
-          if (!dateCheck.rows[0].valid) {
-            throw new AppError(422, 'VALIDATION_ERROR', 'Tenggat tidak boleh sebelum tanggal hari ini.', {
-              deadline: 'Pilih hari ini atau tanggal berikutnya.',
-            });
-          }
+        const effectiveDeadline = input.deadline ?? existing.deadline;
+        const dateCheck = await client.query(
+          `SELECT $1::date >= (NOW() AT TIME ZONE 'Asia/Jakarta')::date AS valid`,
+          [effectiveDeadline],
+        );
+        if (!dateCheck.rows[0].valid) {
+          throw new AppError(422, 'VALIDATION_ERROR', 'Tenggat tidak boleh sebelum tanggal hari ini.', {
+            deadline: 'Pilih hari ini atau tanggal berikutnya.',
+          });
         }
 
         const currentCents = toCents(existing.current_amount);
@@ -180,7 +179,7 @@ export function createTargetRepository(pool) {
             input.categoryId,
             input.title,
             input.targetAmount,
-            input.deadline,
+            effectiveDeadline,
             nextStatus,
             JSON.stringify(input.customFields),
             targetId,

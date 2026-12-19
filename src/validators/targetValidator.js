@@ -127,8 +127,11 @@ export function validateTargetUpdate(body) {
   else if (Array.from(title).length > 120) errors.title = 'Judul target maksimal 120 karakter.';
   validateUuid(body.category_id, 'category_id', errors);
   const targetAmount = validateMoney(body.target_amount, 'target_amount', errors);
-  // FR-TGT-3: batas deadline >= hari ini hanya berlaku jika deadline diubah; dicek di repository.
-  const deadline = validateDeadline(body.deadline, 'deadline', errors, { allowPast: true });
+  // Deadline yang dikirim wajib >= hari ini (Asia/Jakarta). Jika tidak dikirim pada PUT,
+  // repository tetap memvalidasi deadline tersimpan agar target bertenggat lampau tidak lolos.
+  const deadline = body.deadline === undefined
+    ? undefined
+    : validateDeadline(body.deadline, 'deadline', errors);
   const customFields = validateCustomFields(body.custom_fields, 'custom_fields', errors);
   let status;
   if (body.status !== undefined) {

@@ -66,6 +66,18 @@ const TARGET_B = {
 
 const MISSING_TARGET_ID = 'd9999999-9999-4999-8999-999999999999';
 
+function jakartaDateOffset(offsetDays) {
+  const todayJakarta = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Jakarta',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date());
+  const date = new Date(`${todayJakarta}T00:00:00.000Z`);
+  date.setUTCDate(date.getUTCDate() + offsetDays);
+  return date.toISOString().slice(0, 10);
+}
+
 function createMockRepos() {
   const users = new Map([
     [USER_A.id, USER_A],
@@ -102,6 +114,38 @@ function createMockRepos() {
     async existsById(targetId) {
       return targets.has(targetId);
     },
+    async createForUser(userId, input) {
+      const user = users.get(userId);
+      if (!user || !user.is_active) {
+        throw new AppError(401, 'AUTHENTICATION_FAILED', 'Akun tidak aktif atau sesi tidak valid.');
+      }
+      if (input.categoryId !== 'c0000000-0000-4000-8000-000000000001') {
+        throw new AppError(422, 'VALIDATION_ERROR', 'Kategori tabungan tidak tersedia untuk akun ini.', {
+          category_id: 'Pilih kategori tabungan yang tersedia.',
+        });
+      }
+      if (input.deadline < jakartaDateOffset(0)) {
+        throw new AppError(422, 'VALIDATION_ERROR', 'Tenggat tidak boleh sebelum tanggal hari ini.', {
+          deadline: 'Pilih hari ini atau tanggal berikutnya.',
+        });
+      }
+      const created = {
+        ...TARGET_A,
+        id: `d1111111-1111-4111-8111-${String(targets.size + 1).padStart(12, '0')}`,
+        user_id: userId,
+        category_id: input.categoryId,
+        title: input.title,
+        target_amount: input.targetAmount,
+        current_amount: '0.00',
+        remaining_amount: input.targetAmount,
+        progress_percentage: 0,
+        deadline: input.deadline,
+        status: 'ACTIVE',
+        custom_fields: input.customFields,
+      };
+      targets.set(created.id, created);
+      return created;
+    },
     async updateForUser(userId, targetId, input) {
       const user = users.get(userId);
       if (!user || !user.is_active) {
@@ -117,6 +161,13 @@ function createMockRepos() {
       if (input.categoryId !== 'c0000000-0000-4000-8000-000000000001') {
         throw new AppError(422, 'VALIDATION_ERROR', 'Kategori tabungan tidak tersedia untuk akun ini.', {
           category_id: 'Pilih kategori tabungan yang tersedia.',
+        });
+      }
+
+      const effectiveDeadline = input.deadline ?? existing.deadline;
+      if (effectiveDeadline < jakartaDateOffset(0)) {
+        throw new AppError(422, 'VALIDATION_ERROR', 'Tenggat tidak boleh sebelum tanggal hari ini.', {
+          deadline: 'Pilih hari ini atau tanggal berikutnya.',
         });
       }
 
@@ -161,7 +212,7 @@ function createMockRepos() {
         category_id: input.categoryId,
         title: input.title,
         target_amount: input.targetAmount,
-        deadline: input.deadline,
+        deadline: effectiveDeadline,
         status: nextStatus,
         custom_fields: input.customFields,
       };
@@ -441,5 +492,107 @@ test('DELETE /api/targets/{id} menangani hapus sukses 200, ownership 403, 404, I
     assert.equal(okRes.status, 200);
     assert.deepEqual(okJson.data, { id: TARGET_A.id, deleted: true });
     assert.equal(repos.targets.has(TARGET_A.id), false);
+  });
+});
+
+test('POST dan PUT /api/targets menolak deadline kemarin (termasuk update tanpa kirim deadline pada target lampau) serta menerima hari ini dan mendatang', async () => {
+  const config = loadConfig(TARGET_TEST_ENV);
+  const repos = createMockRepos();
+  const app = createApp(config, repos);
+  const tokenA = signAccessToken({ userId: USER_A.id, role: USER_A.role }, config.auth);
+  const headers = { 'content-type': 'application/json', authorization: `Bearer ${tokenA}` };
+
+  const yesterday = jakartaDateOffset(-1);
+  const today = jakartaDateOffset(0);
+  const future = jakartaDateOffset(30);
+
+  const basePayload = {
+    category_id: 'c0000000-0000-4000-8000-000000000001',
+    title: 'Uji Tenggat Target',
+    target_amount: '2500000.00',
+    custom_fields: {},
+  };
+
+  const pastTargetId = 'd1111111-1111-4111-8111-111111110400';
+  repos.targets.set(pastTargetId, {
+    ...TARGET_A,
+    id: pastTargetId,
+    title: 'Target Lama Lampau',
+    deadline: yesterday,
+  });
+
+  await withServer(app, async (baseUrl) => {
+    // 1. Create dengan deadline kemarin -> 422
+    const createPast = await fetch(`${baseUrl}/api/targets`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ ...basePayload, deadline: yesterday }),
+    });
+    const createPastJson = await createPast.json();
+    assert.equal(createPast.status, 422);
+    assert.equal(createPastJson.error.code, 'VALIDATION_ERROR');
+    assert.ok(createPastJson.error.fields.deadline);
+
+    // 2. Create dengan deadline hari ini -> 201
+    const createToday = await fetch(`${baseUrl}/api/targets`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ ...basePayload, deadline: today }),
+    });
+    const createTodayJson = await createToday.json();
+    assert.equal(createToday.status, 201);
+    assert.equal(createTodayJson.data.deadline, today);
+
+    // 3. Create dengan deadline mendatang -> 201
+    const createFuture = await fetch(`${baseUrl}/api/targets`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ ...basePayload, deadline: future }),
+    });
+    const createFutureJson = await createFuture.json();
+    assert.equal(createFuture.status, 201);
+    assert.equal(createFutureJson.data.deadline, future);
+
+    // 4. Update dengan deadline kemarin -> 422
+    const updatePast = await fetch(`${baseUrl}/api/targets/${TARGET_A.id}`, {
+      method: 'PUT',
+      headers,
+      body: JSON.stringify({ ...basePayload, deadline: yesterday }),
+    });
+    const updatePastJson = await updatePast.json();
+    assert.equal(updatePast.status, 422);
+    assert.equal(updatePastJson.error.code, 'VALIDATION_ERROR');
+    assert.ok(updatePastJson.error.fields.deadline);
+
+    // 5. Update tanpa mengirim deadline pada target tersimpan yang memiliki tanggal lampau -> 422
+    const updateOmittedPast = await fetch(`${baseUrl}/api/targets/${pastTargetId}`, {
+      method: 'PUT',
+      headers,
+      body: JSON.stringify(basePayload),
+    });
+    const updateOmittedPastJson = await updateOmittedPast.json();
+    assert.equal(updateOmittedPast.status, 422);
+    assert.equal(updateOmittedPastJson.error.code, 'VALIDATION_ERROR');
+    assert.ok(updateOmittedPastJson.error.fields.deadline);
+
+    // 6. Update target lampau dengan deadline hari ini -> 200
+    const updateToday = await fetch(`${baseUrl}/api/targets/${pastTargetId}`, {
+      method: 'PUT',
+      headers,
+      body: JSON.stringify({ ...basePayload, deadline: today }),
+    });
+    const updateTodayJson = await updateToday.json();
+    assert.equal(updateToday.status, 200);
+    assert.equal(updateTodayJson.data.deadline, today);
+
+    // 7. Update dengan deadline mendatang -> 200
+    const updateFuture = await fetch(`${baseUrl}/api/targets/${pastTargetId}`, {
+      method: 'PUT',
+      headers,
+      body: JSON.stringify({ ...basePayload, deadline: future }),
+    });
+    const updateFutureJson = await updateFuture.json();
+    assert.equal(updateFuture.status, 200);
+    assert.equal(updateFutureJson.data.deadline, future);
   });
 });
