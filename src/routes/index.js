@@ -1,11 +1,18 @@
 import { Router } from 'express';
-import { createHealthRouter } from './healthRoutes.js';
 import { createAuthRouter } from './authRoutes.js';
+import { createCategoryRouter } from './categoryRoutes.js';
 import { createDashboardRouter } from './dashboardRoutes.js';
+import { createHealthRouter } from './healthRoutes.js';
+import { createTargetRouter } from './targetRoutes.js';
 import { createAuthService } from '../services/authService.js';
 
 /** Router utama di bawah prefix /api. */
-export function createApiRouter(config, { authRepository, dashboardRepository } = {}) {
+export function createApiRouter(config, {
+  authRepository,
+  categoryRepository,
+  dashboardRepository,
+  targetRepository,
+} = {}) {
   const router = Router();
   router.use('/health', createHealthRouter(config));
 
@@ -16,9 +23,19 @@ export function createApiRouter(config, { authRepository, dashboardRepository } 
 
   if (authRepository && dashboardRepository) {
     router.use('/dashboard', createDashboardRouter({
-      authConfig: config.auth,
-      authRepository,
-      dashboardRepository,
+      authConfig: config.auth, authRepository, dashboardRepository,
+    }));
+  }
+
+  if (authRepository && categoryRepository) {
+    router.use('/categories', createCategoryRouter({
+      authConfig: config.auth, authRepository, categoryRepository,
+    }));
+  }
+
+  if (authRepository && targetRepository) {
+    router.use('/targets', createTargetRouter({
+      authConfig: config.auth, authRepository, targetRepository,
     }));
   }
 
