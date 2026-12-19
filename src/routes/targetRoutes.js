@@ -3,7 +3,11 @@ import { authenticateAccessToken, requireActiveUser } from '../middleware/authMi
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { sendSuccess } from '../utils/response.js';
 import { AppError } from '../utils/appError.js';
-import { validateTargetCreate, validateTargetListQuery } from '../validators/targetValidator.js';
+import {
+  validateTargetCreate,
+  validateTargetListQuery,
+  validateTargetUpdate,
+} from '../validators/targetValidator.js';
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -40,6 +44,13 @@ export function createTargetRouter({ authConfig, authRepository, targetRepositor
       throw new AppError(404, 'TARGET_NOT_FOUND', 'Target tabungan tidak ditemukan.');
     }
     return sendSuccess(res, target);
+  }));
+
+  router.put('/:id', asyncHandler(async (req, res) => {
+    validateId(req.params.id);
+    const input = validateTargetUpdate(req.body);
+    const updated = await targetRepository.updateForUser(req.currentUser.id, req.params.id, input);
+    return sendSuccess(res, updated, 200);
   }));
 
   return router;

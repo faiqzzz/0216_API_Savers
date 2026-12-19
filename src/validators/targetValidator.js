@@ -30,7 +30,7 @@ function validateMoney(value, field, errors) {
   return `${whole}.${fraction.padEnd(2, '0')}`;
 }
 
-function validateDeadline(value, field, errors) {
+function validateDeadline(value, field, errors, { allowPast = false } = {}) {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
     errors[field] = 'Tenggat harus menggunakan format YYYY-MM-DD.';
     return null;
@@ -40,10 +40,12 @@ function validateDeadline(value, field, errors) {
     errors[field] = 'Tanggal tenggat tidak valid.';
     return null;
   }
-  const todayJakarta = new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Asia/Jakarta', year: 'numeric', month: '2-digit', day: '2-digit',
-  }).format(new Date());
-  if (value < todayJakarta) errors[field] = 'Tenggat tidak boleh sebelum tanggal hari ini.';
+  if (!allowPast) {
+    const todayJakarta = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Jakarta', year: 'numeric', month: '2-digit', day: '2-digit',
+    }).format(new Date());
+    if (value < todayJakarta) errors[field] = 'Tenggat tidak boleh sebelum tanggal hari ini.';
+  }
   return value;
 }
 
@@ -115,4 +117,31 @@ export function validateTargetCreate(body) {
   if (Object.hasOwn(body, 'current_amount')) errors.current_amount = 'Saldo target ditetapkan server dan tidak dapat diisi.';
   throwValidation(errors);
   return { title, categoryId: body.category_id, targetAmount, deadline, customFields };
+}
+
+export function validateTargetUpdate(body) {
+  ensureObject(body);
+  const errors = {};
+  const title = typeof body.title === 'string' ? body.title.trim() : '';
+  if (!title) errors.title = 'Judul target wajib diisi.';
+  else if (Array.from(title).length > 120) errors.title = 'Judul target maksimal 120 karakter.';
+  validateUuid(body.category_id, 'category_id', errors);
+  const targetAmount = validateMoney(body.target_amount, 'target_amount', errors);
+  // FR-TGT-3: batas deadline >= hari ini hanya berlaku jika deadline diubah; dicek di repository.
+  const deadline = validateDeadline(body.deadline, 'deadline', errors, { allowPast: true });
+  const customFields = validateCustomFields(body.custom_fields, 'custom_fields', errors);
+  let status;
+  if (body.status !== undefined) {
+    const normalized = typeof body.status === 'string' ? body.status.trim().toUpperCase() : '';
+    if (!['ACTIVE', 'PAUSED', 'COMPLETED'].includes(normalized)) {
+      errors.status = 'Status target harus ACTIVE atau PAUSED.';
+    } else {
+      status = normalized;
+    }
+  }
+  if (Object.hasOwn(body, 'current_amount')) {
+    errors.current_amount = 'Saldo target ditetapkan server dan tidak dapat diubah langsung.';
+  }
+  throwValidation(errors);
+  return { title, categoryId: body.category_id, targetAmount, deadline, status, customFields };
 }

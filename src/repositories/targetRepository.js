@@ -1,5 +1,10 @@
 import { AppError } from '../utils/appError.js';
 
+function toCents(decimalText) {
+  const [whole, fraction = ''] = String(decimalText).split('.');
+  return BigInt(whole) * 100n + BigInt(fraction.padEnd(2, '0').slice(0, 2));
+}
+
 const TARGET_SELECT = `
   SELECT st.id, st.user_id, st.category_id, c.name AS category_name,
          st.title, st.target_amount::text AS target_amount,
@@ -75,6 +80,116 @@ export function createTargetRepository(pool) {
         );
         await client.query('COMMIT');
         return this.getForUser(userId, inserted.rows[0].id);
+      } catch (error) {
+        await client.query('ROLLBACK').catch(() => {});
+        throw error;
+      } finally {
+        client.release();
+      }
+    },
+
+    async updateForUser(userId, targetId, input) {
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        const userResult = await client.query(
+          'SELECT id, role FROM users WHERE id = $1 AND is_active = TRUE FOR UPDATE',
+          [userId],
+        );
+        const user = userResult.rows[0];
+        if (!user) {
+          throw new AppError(401, 'AUTHENTICATION_FAILED', 'Akun tidak aktif atau sesi tidak valid.');
+        }
+
+        const existingResult = await client.query(
+          `SELECT id, user_id, current_amount::text AS current_amount, deadline::text AS deadline, status
+           FROM saving_targets WHERE id = $1 FOR UPDATE`,
+          [targetId],
+        );
+        const existing = existingResult.rows[0];
+        if (!existing) {
+          throw new AppError(404, 'TARGET_NOT_FOUND', 'Target tabungan tidak ditemukan.');
+        }
+        if (existing.user_id !== userId) {
+          throw new AppError(403, 'FORBIDDEN', 'Anda tidak memiliki akses ke target tabungan ini.');
+        }
+
+        const category = await client.query(
+          `SELECT id FROM categories WHERE id = $1 AND type = 'SAVING' AND (user_id IS NULL OR user_id = $2)`,
+          [input.categoryId, userId],
+        );
+        if (!category.rowCount) {
+          throw new AppError(422, 'VALIDATION_ERROR', 'Kategori tabungan tidak tersedia untuk akun ini.', {
+            category_id: 'Pilih kategori tabungan yang tersedia.',
+          });
+        }
+
+        if (input.deadline !== existing.deadline) {
+          const dateCheck = await client.query(
+            `SELECT $1::date >= (NOW() AT TIME ZONE 'Asia/Jakarta')::date AS valid`,
+            [input.deadline],
+          );
+          if (!dateCheck.rows[0].valid) {
+            throw new AppError(422, 'VALIDATION_ERROR', 'Tenggat tidak boleh sebelum tanggal hari ini.', {
+              deadline: 'Pilih hari ini atau tanggal berikutnya.',
+            });
+          }
+        }
+
+        const currentCents = toCents(existing.current_amount);
+        const newTargetCents = toCents(input.targetAmount);
+        const requestedStatus = input.status ?? existing.status;
+
+        if (input.status === 'COMPLETED' && existing.status !== 'COMPLETED' && currentCents < newTargetCents) {
+          throw new AppError(422, 'VALIDATION_ERROR', 'Status target tidak valid.', {
+            status: 'Status COMPLETED ditentukan otomatis saat saldo mencapai target.',
+          });
+        }
+
+        let nextStatus;
+        if (currentCents >= newTargetCents) {
+          // FR-TGT-6: saldo mencapai/melebihi target_amount -> COMPLETED deterministik.
+          nextStatus = 'COMPLETED';
+        } else if (existing.status === 'COMPLETED' && input.status !== 'ACTIVE') {
+          // FR-TGT-6: target COMPLETED yang target_amount-nya dinaikkan -> PAUSED (bukan auto-ACTIVE).
+          nextStatus = 'PAUSED';
+        } else {
+          nextStatus = requestedStatus === 'COMPLETED' ? 'PAUSED' : requestedStatus;
+        }
+
+        if (existing.status !== 'ACTIVE' && nextStatus === 'ACTIVE' && user.role === 'STANDARD') {
+          const active = await client.query(
+            `SELECT COUNT(*)::int AS count FROM saving_targets WHERE user_id = $1 AND status = 'ACTIVE'`,
+            [userId],
+          );
+          if (active.rows[0].count >= 3) {
+            throw new AppError(
+              403,
+              'ACTIVE_TARGET_LIMIT_REACHED',
+              'Paket STANDARD maksimal memiliki 3 target aktif. Jeda target aktif atau gunakan paket PRO.',
+            );
+          }
+        }
+
+        await client.query(
+          `UPDATE saving_targets
+           SET category_id = $1, title = $2, target_amount = $3::numeric,
+               deadline = $4::date, status = $5, custom_fields = $6::jsonb
+           WHERE id = $7 AND user_id = $8`,
+          [
+            input.categoryId,
+            input.title,
+            input.targetAmount,
+            input.deadline,
+            nextStatus,
+            JSON.stringify(input.customFields),
+            targetId,
+            userId,
+          ],
+        );
+
+        await client.query('COMMIT');
+        return this.getForUser(userId, targetId);
       } catch (error) {
         await client.query('ROLLBACK').catch(() => {});
         throw error;

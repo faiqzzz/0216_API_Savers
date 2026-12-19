@@ -4,6 +4,7 @@ import http from 'node:http';
 import { loadConfig } from '../src/config/env.js';
 import { createApp } from '../src/app.js';
 import { signAccessToken } from '../src/utils/token.js';
+import { AppError } from '../src/utils/appError.js';
 
 const TARGET_TEST_ENV = {
   NODE_ENV: 'test',
@@ -100,9 +101,75 @@ function createMockRepos() {
     async existsById(targetId) {
       return targets.has(targetId);
     },
+    async updateForUser(userId, targetId, input) {
+      const user = users.get(userId);
+      if (!user || !user.is_active) {
+        throw new AppError(401, 'AUTHENTICATION_FAILED', 'Akun tidak aktif atau sesi tidak valid.');
+      }
+      const existing = targets.get(targetId);
+      if (!existing) {
+        throw new AppError(404, 'TARGET_NOT_FOUND', 'Target tabungan tidak ditemukan.');
+      }
+      if (existing.user_id !== userId) {
+        throw new AppError(403, 'FORBIDDEN', 'Anda tidak memiliki akses ke target tabungan ini.');
+      }
+      if (input.categoryId !== 'c0000000-0000-4000-8000-000000000001') {
+        throw new AppError(422, 'VALIDATION_ERROR', 'Kategori tabungan tidak tersedia untuk akun ini.', {
+          category_id: 'Pilih kategori tabungan yang tersedia.',
+        });
+      }
+
+      const toCents = (val) => {
+        const [w, f = ''] = String(val).split('.');
+        return BigInt(w) * 100n + BigInt(f.padEnd(2, '0').slice(0, 2));
+      };
+      const currentCents = toCents(existing.current_amount);
+      const newTargetCents = toCents(input.targetAmount);
+      const requestedStatus = input.status ?? existing.status;
+
+      if (input.status === 'COMPLETED' && existing.status !== 'COMPLETED' && currentCents < newTargetCents) {
+        throw new AppError(422, 'VALIDATION_ERROR', 'Status target tidak valid.', {
+          status: 'Status COMPLETED ditentukan otomatis saat saldo mencapai target.',
+        });
+      }
+
+      let nextStatus;
+      if (currentCents >= newTargetCents) {
+        nextStatus = 'COMPLETED';
+      } else if (existing.status === 'COMPLETED' && input.status !== 'ACTIVE') {
+        nextStatus = 'PAUSED';
+      } else {
+        nextStatus = requestedStatus === 'COMPLETED' ? 'PAUSED' : requestedStatus;
+      }
+
+      if (existing.status !== 'ACTIVE' && nextStatus === 'ACTIVE' && user.role === 'STANDARD') {
+        const activeCount = Array.from(targets.values()).filter(
+          (t) => t.user_id === userId && t.status === 'ACTIVE',
+        ).length;
+        if (activeCount >= 3) {
+          throw new AppError(
+            403,
+            'ACTIVE_TARGET_LIMIT_REACHED',
+            'Paket STANDARD maksimal memiliki 3 target aktif.',
+          );
+        }
+      }
+
+      const updated = {
+        ...existing,
+        category_id: input.categoryId,
+        title: input.title,
+        target_amount: input.targetAmount,
+        deadline: input.deadline,
+        status: nextStatus,
+        custom_fields: input.customFields,
+      };
+      targets.set(targetId, updated);
+      return updated;
+    },
   };
 
-  return { authRepository, categoryRepository, targetRepository };
+  return { authRepository, categoryRepository, targetRepository, targets };
 }
 
 async function withServer(app, callback) {
@@ -183,5 +250,110 @@ test('GET /api/targets dan /api/categories konsisten membalas 400 INVALID_QUERY 
     const catBody = await catRes.json();
     assert.equal(catRes.status, 400);
     assert.equal(catBody.error.code, 'INVALID_QUERY');
+  });
+});
+
+test('PUT /api/targets/{id} menangani update sukses, ownership 403, 404, validasi 422, dan aturan bisnis status/batas', async () => {
+  const config = loadConfig(TARGET_TEST_ENV);
+  const repos = createMockRepos();
+  const app = createApp(config, repos);
+  const tokenA = signAccessToken({ userId: USER_A.id, role: USER_A.role }, config.auth);
+  const headers = { 'content-type': 'application/json', authorization: `Bearer ${tokenA}` };
+
+  const validBody = {
+    category_id: 'c0000000-0000-4000-8000-000000000001',
+    title: 'Dana Darurat 2027',
+    target_amount: '5500000.00',
+    deadline: '2027-12-31',
+    status: 'PAUSED',
+    custom_fields: { Prioritas: 'Tinggi' },
+  };
+
+  await withServer(app, async (baseUrl) => {
+    // 1. Update sukses -> 200
+    const okRes = await fetch(`${baseUrl}/api/targets/${TARGET_A.id}`, {
+      method: 'PUT',
+      headers,
+      body: JSON.stringify(validBody),
+    });
+    const okJson = await okRes.json();
+    assert.equal(okRes.status, 200);
+    assert.equal(okJson.data.title, 'Dana Darurat 2027');
+    assert.equal(okJson.data.target_amount, '5500000.00');
+    assert.equal(okJson.data.status, 'PAUSED');
+    assert.equal(okJson.data.current_amount, '0.00');
+
+    // 2. Target milik akun lain -> 403 FORBIDDEN tanpa bocoran
+    const otherRes = await fetch(`${baseUrl}/api/targets/${TARGET_B.id}`, {
+      method: 'PUT',
+      headers,
+      body: JSON.stringify(validBody),
+    });
+    const otherText = await otherRes.text();
+    const otherJson = JSON.parse(otherText);
+    assert.equal(otherRes.status, 403);
+    assert.equal(otherJson.error.code, 'FORBIDDEN');
+    assert.equal(otherText.includes(TARGET_B.title), false);
+
+    // 3. ID tidak ditemukan -> 404 TARGET_NOT_FOUND
+    const missingRes = await fetch(`${baseUrl}/api/targets/${MISSING_TARGET_ID}`, {
+      method: 'PUT',
+      headers,
+      body: JSON.stringify(validBody),
+    });
+    assert.equal(missingRes.status, 404);
+    assert.equal((await missingRes.json()).error.code, 'TARGET_NOT_FOUND');
+
+    // 4. Input tidak valid: mencoba mengubah current_amount -> 422
+    const currentAmtRes = await fetch(`${baseUrl}/api/targets/${TARGET_A.id}`, {
+      method: 'PUT',
+      headers,
+      body: JSON.stringify({ ...validBody, current_amount: '999999.00' }),
+    });
+    const currentAmtJson = await currentAmtRes.json();
+    assert.equal(currentAmtRes.status, 422);
+    assert.equal(currentAmtJson.error.code, 'VALIDATION_ERROR');
+    assert.ok(currentAmtJson.error.fields.current_amount);
+
+    // 5. Konflik bisnis: reaktivasi PAUSED -> ACTIVE saat akun STANDARD sudah punya 3 target ACTIVE -> 403
+    for (let i = 1; i <= 3; i += 1) {
+      const id = `d1111111-1111-4111-8111-11111111010${i}`;
+      repos.targets.set(id, { ...TARGET_A, id, status: 'ACTIVE' });
+    }
+    const reactivateRes = await fetch(`${baseUrl}/api/targets/${TARGET_A.id}`, {
+      method: 'PUT',
+      headers,
+      body: JSON.stringify({ ...validBody, status: 'ACTIVE' }),
+    });
+    const reactivateJson = await reactivateRes.json();
+    assert.equal(reactivateRes.status, 403);
+    assert.equal(reactivateJson.error.code, 'ACTIVE_TARGET_LIMIT_REACHED');
+
+    // 6. Konflik/aturan FR-TGT-6: menurunkan target_amount <= current_amount -> COMPLETED,
+    // lalu menaikkan target_amount > current_amount pada target COMPLETED -> PAUSED
+    const fundedId = 'd1111111-1111-4111-8111-111111110200';
+    repos.targets.set(fundedId, {
+      ...TARGET_A,
+      id: fundedId,
+      current_amount: '2000000.00',
+      target_amount: '3000000.00',
+      status: 'PAUSED',
+    });
+
+    const completedRes = await fetch(`${baseUrl}/api/targets/${fundedId}`, {
+      method: 'PUT',
+      headers,
+      body: JSON.stringify({ ...validBody, target_amount: '2000000.00', status: 'PAUSED' }),
+    });
+    assert.equal(completedRes.status, 200);
+    assert.equal((await completedRes.json()).data.status, 'COMPLETED');
+
+    const raisedRes = await fetch(`${baseUrl}/api/targets/${fundedId}`, {
+      method: 'PUT',
+      headers,
+      body: JSON.stringify({ ...validBody, target_amount: '5000000.00', status: 'COMPLETED' }),
+    });
+    assert.equal(raisedRes.status, 200);
+    assert.equal((await raisedRes.json()).data.status, 'PAUSED');
   });
 });
