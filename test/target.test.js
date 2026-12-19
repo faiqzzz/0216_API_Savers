@@ -75,6 +75,7 @@ function createMockRepos() {
     [TARGET_A.id, TARGET_A],
     [TARGET_B.id, TARGET_B],
   ]);
+  const depositTargetIds = new Set();
 
   const authRepository = {
     async findUserById(userId) {
@@ -167,9 +168,27 @@ function createMockRepos() {
       targets.set(targetId, updated);
       return updated;
     },
+    async deleteForUser(userId, targetId) {
+      const existing = targets.get(targetId);
+      if (!existing) {
+        throw new AppError(404, 'TARGET_NOT_FOUND', 'Target tabungan tidak ditemukan.');
+      }
+      if (existing.user_id !== userId) {
+        throw new AppError(403, 'FORBIDDEN', 'Anda tidak memiliki akses ke target tabungan ini.');
+      }
+      if (depositTargetIds.has(targetId)) {
+        throw new AppError(
+          409,
+          'TARGET_HAS_DEPOSITS',
+          'Target tabungan tidak dapat dihapus karena sudah memiliki riwayat transaksi setoran.',
+        );
+      }
+      targets.delete(targetId);
+      return { id: targetId, deleted: true };
+    },
   };
 
-  return { authRepository, categoryRepository, targetRepository, targets };
+  return { authRepository, categoryRepository, targetRepository, targets, depositTargetIds };
 }
 
 async function withServer(app, callback) {
@@ -355,5 +374,72 @@ test('PUT /api/targets/{id} menangani update sukses, ownership 403, 404, validas
     });
     assert.equal(raisedRes.status, 200);
     assert.equal((await raisedRes.json()).data.status, 'PAUSED');
+  });
+});
+
+test('DELETE /api/targets/{id} menangani hapus sukses 200, ownership 403, 404, ID tidak valid 400, dan konflik setoran 409', async () => {
+  const config = loadConfig(TARGET_TEST_ENV);
+  const repos = createMockRepos();
+  const app = createApp(config, repos);
+  const tokenA = signAccessToken({ userId: USER_A.id, role: USER_A.role }, config.auth);
+  const headers = { authorization: `Bearer ${tokenA}` };
+
+  const fundedTargetId = 'd1111111-1111-4111-8111-111111110300';
+  repos.targets.set(fundedTargetId, {
+    ...TARGET_A,
+    id: fundedTargetId,
+    title: 'Target Punya Setoran',
+    current_amount: '500000.00',
+  });
+  repos.depositTargetIds.add(fundedTargetId);
+
+  await withServer(app, async (baseUrl) => {
+    // 1. UUID tidak valid -> 400 INVALID_ID
+    const invalidRes = await fetch(`${baseUrl}/api/targets/bukan-uuid`, {
+      method: 'DELETE',
+      headers,
+    });
+    assert.equal(invalidRes.status, 400);
+    assert.equal((await invalidRes.json()).error.code, 'INVALID_ID');
+
+    // 2. Target milik akun lain -> 403 FORBIDDEN tanpa bocoran dan tidak terhapus
+    const otherRes = await fetch(`${baseUrl}/api/targets/${TARGET_B.id}`, {
+      method: 'DELETE',
+      headers,
+    });
+    const otherText = await otherRes.text();
+    const otherJson = JSON.parse(otherText);
+    assert.equal(otherRes.status, 403);
+    assert.equal(otherJson.error.code, 'FORBIDDEN');
+    assert.equal(otherText.includes(TARGET_B.title), false);
+    assert.equal(repos.targets.has(TARGET_B.id), true);
+
+    // 3. ID tidak ditemukan -> 404 TARGET_NOT_FOUND
+    const missingRes = await fetch(`${baseUrl}/api/targets/${MISSING_TARGET_ID}`, {
+      method: 'DELETE',
+      headers,
+    });
+    assert.equal(missingRes.status, 404);
+    assert.equal((await missingRes.json()).error.code, 'TARGET_NOT_FOUND');
+
+    // 4. Target memiliki transaksi DEPOSIT -> 409 TARGET_HAS_DEPOSITS dan tidak terhapus
+    const conflictRes = await fetch(`${baseUrl}/api/targets/${fundedTargetId}`, {
+      method: 'DELETE',
+      headers,
+    });
+    const conflictJson = await conflictRes.json();
+    assert.equal(conflictRes.status, 409);
+    assert.equal(conflictJson.error.code, 'TARGET_HAS_DEPOSITS');
+    assert.equal(repos.targets.has(fundedTargetId), true);
+
+    // 5. Target milik sendiri tanpa DEPOSIT -> 200 dengan envelope sukses dan terhapus
+    const okRes = await fetch(`${baseUrl}/api/targets/${TARGET_A.id}`, {
+      method: 'DELETE',
+      headers,
+    });
+    const okJson = await okRes.json();
+    assert.equal(okRes.status, 200);
+    assert.deepEqual(okJson.data, { id: TARGET_A.id, deleted: true });
+    assert.equal(repos.targets.has(TARGET_A.id), false);
   });
 });

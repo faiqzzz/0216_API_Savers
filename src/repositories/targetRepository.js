@@ -197,5 +197,56 @@ export function createTargetRepository(pool) {
         client.release();
       }
     },
+
+    async deleteForUser(userId, targetId) {
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+
+        const existingResult = await client.query(
+          'SELECT id, user_id FROM saving_targets WHERE id = $1 FOR UPDATE',
+          [targetId],
+        );
+        const existing = existingResult.rows[0];
+        if (!existing) {
+          throw new AppError(404, 'TARGET_NOT_FOUND', 'Target tabungan tidak ditemukan.');
+        }
+        if (existing.user_id !== userId) {
+          throw new AppError(403, 'FORBIDDEN', 'Anda tidak memiliki akses ke target tabungan ini.');
+        }
+
+        const depositCheck = await client.query(
+          `SELECT 1 FROM transactions WHERE target_id = $1 AND user_id = $2 AND type = 'DEPOSIT' LIMIT 1`,
+          [targetId, userId],
+        );
+        if (depositCheck.rowCount > 0) {
+          throw new AppError(
+            409,
+            'TARGET_HAS_DEPOSITS',
+            'Target tabungan tidak dapat dihapus karena sudah memiliki riwayat transaksi setoran.',
+          );
+        }
+
+        await client.query(
+          'DELETE FROM saving_targets WHERE id = $1 AND user_id = $2',
+          [targetId, userId],
+        );
+
+        await client.query('COMMIT');
+        return { id: targetId, deleted: true };
+      } catch (error) {
+        await client.query('ROLLBACK').catch(() => {});
+        if (error?.code === '23503') {
+          throw new AppError(
+            409,
+            'TARGET_HAS_DEPOSITS',
+            'Target tabungan tidak dapat dihapus karena sudah memiliki riwayat transaksi setoran.',
+          );
+        }
+        throw error;
+      } finally {
+        client.release();
+      }
+    },
   };
 }

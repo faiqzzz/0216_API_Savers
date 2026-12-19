@@ -53,5 +53,11 @@ export function createTargetRouter({ authConfig, authRepository, targetRepositor
     return sendSuccess(res, updated, 200);
   }));
 
+  router.delete('/:id', asyncHandler(async (req, res) => {
+    validateId(req.params.id);
+    const result = await targetRepository.deleteForUser(req.currentUser.id, req.params.id);
+    return sendSuccess(res, result, 200);
+  }));
+
   return router;
 }
