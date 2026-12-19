@@ -4,6 +4,7 @@ import { createCategoryRouter } from './categoryRoutes.js';
 import { createDashboardRouter } from './dashboardRoutes.js';
 import { createHealthRouter } from './healthRoutes.js';
 import { createTargetRouter } from './targetRoutes.js';
+import { createTransactionRouter } from './transactionRoutes.js';
 import { createAuthService } from '../services/authService.js';
 
 /** Router utama di bawah prefix /api. */
@@ -12,6 +13,7 @@ export function createApiRouter(config, {
   categoryRepository,
   dashboardRepository,
   targetRepository,
+  transactionRepository,
 } = {}) {
   const router = Router();
   router.use('/health', createHealthRouter(config));
@@ -36,6 +38,12 @@ export function createApiRouter(config, {
   if (authRepository && targetRepository) {
     router.use('/targets', createTargetRouter({
       authConfig: config.auth, authRepository, targetRepository,
+    }));
+  }
+
+  if (authRepository && transactionRepository) {
+    router.use('/transactions', createTransactionRouter({
+      authConfig: config.auth, authRepository, transactionRepository,
     }));
   }
 

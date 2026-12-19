@@ -4,6 +4,7 @@ import { createAuthRepository } from './repositories/authRepository.js';
 import { createCategoryRepository } from './repositories/categoryRepository.js';
 import { createDashboardRepository } from './repositories/dashboardRepository.js';
 import { createTargetRepository } from './repositories/targetRepository.js';
+import { createTransactionRepository } from './repositories/transactionRepository.js';
 import { notFoundHandler } from './middleware/notFoundHandler.js';
 import { errorHandler } from './middleware/errorHandler.js';
 
@@ -13,12 +14,14 @@ export function createApp(config, {
   categoryRepository = null,
   dashboardRepository = null,
   targetRepository = null,
+  transactionRepository = null,
 } = {}) {
   const app = express();
   const resolvedAuthRepository = authRepository || (pool ? createAuthRepository(pool) : null);
   const resolvedCategoryRepository = categoryRepository || (pool ? createCategoryRepository(pool) : null);
   const resolvedDashboardRepository = dashboardRepository || (pool ? createDashboardRepository(pool) : null);
   const resolvedTargetRepository = targetRepository || (pool ? createTargetRepository(pool) : null);
+  const resolvedTransactionRepository = transactionRepository || (pool ? createTransactionRepository(pool) : null);
 
   app.disable('x-powered-by');
   app.use(express.json({ limit: config.http.jsonBodyLimit }));
@@ -27,6 +30,7 @@ export function createApp(config, {
     categoryRepository: resolvedCategoryRepository,
     dashboardRepository: resolvedDashboardRepository,
     targetRepository: resolvedTargetRepository,
+    transactionRepository: resolvedTransactionRepository,
   }));
   app.use(notFoundHandler);
   app.use(errorHandler);
