@@ -10,7 +10,9 @@ export function createDashboardRouter({ authConfig, authRepository, dashboardRep
     authenticateAccessToken(authConfig),
     requireActiveUser(authRepository),
     asyncHandler(async (req, res) => {
-      const dashboard = await dashboardRepository.getForUser(req.currentUser.id);
+      const dashboard = await dashboardRepository.getForUser(req.currentUser.id, {
+        role: req.currentUser.role,
+      });
       return sendSuccess(res, dashboard);
     }),
   );

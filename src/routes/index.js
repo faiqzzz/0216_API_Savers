@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { createAuthRouter } from './authRoutes.js';
+import { createBudgetRouter } from './budgetRoutes.js';
 import { createCategoryRouter } from './categoryRoutes.js';
 import { createDashboardRouter } from './dashboardRoutes.js';
 import { createHealthRouter } from './healthRoutes.js';
@@ -12,6 +13,7 @@ import { createAuthService } from '../services/authService.js';
 /** Router utama di bawah prefix /api. */
 export function createApiRouter(config, {
   authRepository,
+  budgetRepository,
   categoryRepository,
   dashboardRepository,
   profileRepository,
@@ -60,6 +62,12 @@ export function createApiRouter(config, {
   if (authRepository && recurringPlanRepository) {
     router.use('/recurring-plans', createRecurringPlanRouter({
       authConfig: config.auth, authRepository, recurringPlanRepository,
+    }));
+  }
+
+  if (authRepository && budgetRepository) {
+    router.use('/budgets', createBudgetRouter({
+      authConfig: config.auth, authRepository, budgetRepository,
     }));
   }
 

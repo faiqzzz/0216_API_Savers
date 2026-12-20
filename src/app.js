@@ -1,6 +1,7 @@
 import express from 'express';
 import { createApiRouter } from './routes/index.js';
 import { createAuthRepository } from './repositories/authRepository.js';
+import { createBudgetRepository } from './repositories/budgetRepository.js';
 import { createCategoryRepository } from './repositories/categoryRepository.js';
 import { createDashboardRepository } from './repositories/dashboardRepository.js';
 import { createProfileRepository } from './repositories/profileRepository.js';
@@ -13,6 +14,7 @@ import { errorHandler } from './middleware/errorHandler.js';
 export function createApp(config, {
   pool = null,
   authRepository = null,
+  budgetRepository = null,
   categoryRepository = null,
   dashboardRepository = null,
   profileRepository = null,
@@ -22,6 +24,7 @@ export function createApp(config, {
 } = {}) {
   const app = express();
   const resolvedAuthRepository = authRepository || (pool ? createAuthRepository(pool) : null);
+  const resolvedBudgetRepository = budgetRepository || (pool ? createBudgetRepository(pool) : null);
   const resolvedCategoryRepository = categoryRepository || (pool ? createCategoryRepository(pool) : null);
   const resolvedDashboardRepository = dashboardRepository || (pool ? createDashboardRepository(pool) : null);
   const resolvedProfileRepository = profileRepository || (pool ? createProfileRepository(pool) : null);
@@ -33,6 +36,7 @@ export function createApp(config, {
   app.use(express.json({ limit: config.http.jsonBodyLimit }));
   app.use('/api', createApiRouter(config, {
     authRepository: resolvedAuthRepository,
+    budgetRepository: resolvedBudgetRepository,
     categoryRepository: resolvedCategoryRepository,
     dashboardRepository: resolvedDashboardRepository,
     profileRepository: resolvedProfileRepository,
