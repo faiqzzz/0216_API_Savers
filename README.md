@@ -33,27 +33,17 @@ Loader `.env`, hashing SHA-256 (`node:crypto`), rate limiter IP, dan test runner
 │   ├── API_CONTRACT_v0.5.md        # Riwayat kontrak REST API (v0.5)
 │   └── API_CONTRACT_v0.4.md        # Riwayat kontrak REST API (v0.4)
 ├── src/
-│   ├── config/
-│   │   └── env.js                  # Loader .env lokal & validasi environment fail-fast
-│   ├── db/
-│   │   └── pool.js                 # Konfigurasi pg.Pool & helper koneksi PostgreSQL
-│   ├── middleware/
-│   │   ├── errorHandler.js         # Penanganan error terpusat sesuai amplop kontrak
-│   │   └── notFoundHandler.js      # Penanganan 404 sesuai amplop kontrak
-│   ├── routes/
-│   │   ├── healthRoutes.js         # Route GET /api/health
-│   │   ├── dashboardRoutes.js     # Route GET /api/dashboard (JWT)
-│   │   └── index.js                # Pendaftaran router utama di bawah /api
-│   ├── services/
-│   │   └── healthService.js        # Layanan status health check aman
-│   ├── utils/
-│   │   ├── appError.js             # Kelas error operasional terstruktur
-│   │   ├── asyncHandler.js         # Pembungkus async route untuk Express 4
-│   │   └── response.js             # Helper amplop respons sukses & error
+│   ├── config/env.js               # Loader .env lokal & validasi environment fail-fast
+│   ├── db/                         # pool.js, migrate.js, seed.js
+│   ├── middleware/                 # authMiddleware.js, rateLimit.js, errorHandler.js, notFoundHandler.js
+│   ├── repositories/               # auth, dashboard, profile, category, target, transaction, recurringPlan, budget, report
+│   ├── routes/                     # health, auth, dashboard, profile, category, target, transaction, recurringPlan, budget, report, index
+│   ├── services/                   # authService.js, healthService.js
+│   ├── validators/                 # auth, profile, category, target, transaction, recurringPlan, budget, report
+│   ├── utils/                      # appError.js, asyncHandler.js, response.js, token.js
 │   ├── app.js                      # Factory aplikasi Express
 │   └── server.js                   # Entry point server HTTP & graceful shutdown
-├── test/
-│   └── baseline.test.js            # Tes otomatis validasi env, health, 404, dan error JSON
+├── test/                           # 9 berkas tes otomatis node:test (26/26 lulus)
 ├── .env.example                    # Contoh konfigurasi tanpa rahasia
 ├── .gitignore
 ├── package.json
@@ -142,21 +132,24 @@ Loader `.env`, hashing SHA-256 (`node:crypto`), rate limiter IP, dan test runner
 
 ## Status Pekerjaan
 
-### Selesai (Tahap 1–3 Awal — Kerangka Dasar, Schema PostgreSQL, Autentikasi & Dashboard Inti)
+### Selesai (Implementasi Backend Lengkap Sesuai Kontrak v0.6)
 - [x] Inisialisasi repositori `0216_API_Savers` dengan Node.js 22 ESM, `express@4.21.2`, dan `pg`
 - [x] Pemisahan struktur `src/` (`config`, `db`, `middleware`, `repositories`, `routes`, `services`, `utils`, `validators`, `app`, `server`)
 - [x] Validasi environment saat startup (termasuk `JWT_ACCESS_SECRET` dan proteksi `ENABLE_PLAN_SIMULATION=false` di `production`)
 - [x] Migrasi SQL 7 tabel data domain SRS (`db/migrations/001_initial_schema.sql`), composite FK ownership, fungsi rekonsiliasi saldo target, dan seed kategori bawaan idempoten (`db/seeds/001_default_categories.sql`) beserta runner `npm run db:migrate` & `npm run db:seed`
-- [x] Endpoint autentikasi (`POST /api/auth/register`, `/login`, `/refresh`, `/logout`, `/switch-plan`), bcrypt cost 12, SHA-256 refresh token rotation + deteksi replay fail-closed, rate limit IP + `Retry-After`, serta middleware JWT, akun aktif, dan verifikasi role `PRO` langsung di PostgreSQL
-- [x] Endpoint Dashboard `GET /api/dashboard` terautentikasi: agregat saldo dan arus kas bulanan zona `Asia/Jakarta`, target prioritas, serta isolasi kepemilikan
-- [x] Endpoint health check `GET /api/health`, middleware JSON, penanganan 404, amplop error sesuai [`docs/API_CONTRACT_v0.6.md`](docs/API_CONTRACT_v0.6.md), dan tes otomatis backend terakhir (14/14 lulus)
-- [x] Migrasi, seed, serta endpoint Dashboard inti (`GET /api/dashboard`) diverifikasi pada PostgreSQL lokal (metrik bulanan `Asia/Jakarta`, target prioritas, dan isolasi kepemilikan data pengguna terverifikasi)
+- [x] Endpoint autentikasi (`POST /api/auth/register`, `/login`, `/refresh`, `/logout`, `/switch-plan`), bcrypt cost 12, SHA-256 refresh token rotation + deteksi replay fail-closed, logout idempoten, rate limit IP + `Retry-After`, serta middleware JWT, akun aktif, dan verifikasi role `PRO` langsung di PostgreSQL
+- [x] Endpoint Dashboard (`GET /api/dashboard`): agregat saldo dan arus kas bulanan zona `Asia/Jakarta`, target prioritas, isolasi kepemilikan, serta `budget_summary` bulan berjalan khusus `PRO` (`null` untuk `STANDARD`)
+- [x] Endpoint Profil (`GET /api/profile`, `PATCH /api/profile`) dengan email read-only dan validasi `preferences` JSONB maksimal 16 KB
+- [x] Endpoint CRUDS Kategori (`GET`/`POST`/`PUT`/`DELETE /api/categories`) untuk kategori bawaan baca-saja dan kategori pribadi, penolakan `403`/`409` saat direferensikan
+- [x] Endpoint CRUDS Target Tabungan (`GET`/`POST`/`PUT`/`DELETE /api/targets`) dengan batas 3 target `ACTIVE` akun `STANDARD` (row lock `users`), validasi tenggat `Asia/Jakarta`, dan penolakan hapus `409` bila memiliki setoran
+- [x] Endpoint CRUDS Transaksi & Setoran (`GET`/`POST`/`PUT`/`DELETE /api/transactions`) untuk `DEPOSIT`/`INCOME`/`EXPENSE`, idempotensi UUID, rekonsiliasi saldo/status target atomik (`COMPLETED`/`PAUSED`), serta pemajuan jadwal `recurring_plan_id` atomik
+- [x] Endpoint CRUDS fitur `PRO` Rencana Setoran Berkala (`/api/recurring-plans`) dan Anggaran Bulanan (`/api/budgets`) dengan verifikasi role `PRO` dari PostgreSQL, `anchor_day`, serta kalkulasi pemakaian/sisa/ambang (`NORMAL`/`WARNING`/`CRITICAL`)
+- [x] Endpoint Snapshot Laporan (`GET /api/reports/summary?from=...&to=...&format=csv|pdf`) dengan batas 366 hari, 5.000 baris, 10 MB, saldo target historis per akhir tanggal `to`, dan proteksi `format=pdf` khusus `PRO`
+- [x] Endpoint health check `GET /api/health`, penanganan 404/error sesuai [`docs/API_CONTRACT_v0.6.md`](docs/API_CONTRACT_v0.6.md), tes otomatis backend **26/26 lulus**, serta smoke test terhadap PostgreSQL lokal
 
 ### Catatan Struktur Tabel PostgreSQL
 Database Savers terdiri atas **7 tabel data domain sesuai SRS v0.4** (`users`, `refresh_tokens`, `categories`, `saving_targets`, `transactions`, `recurring_plans`, `monthly_budgets`) dan **1 tabel teknis/metadata `schema_migrations`** yang dibuat oleh `src/db/migrate.js` semata-mata untuk melacak riwayat migrasi agar `npm run db:migrate` bersifat idempoten. Tabel `schema_migrations` bukan entitas bisnis dan tidak dihitung sebagai bagian dari ERD/RAT SRS.
 
-### Belum Diimplementasikan (Tahap Berikutnya)
-- [ ] Konfigurasi/deployment PostgreSQL cloud dan verifikasi pada instance cloud
-- [ ] Rincian Dashboard PRO (anggaran & pengingat berkala) dan endpoint Profil (`GET`/`PATCH /api/profile`)
-- [ ] Endpoint CRUDS Kategori, Target Tabungan, dan Transaksi (rekonsiliasi atomik & idempotensi)
-- [ ] Endpoint fitur PRO: Rencana Setoran Berkala, Anggaran Bulanan, dan Snapshot Laporan (`csv`/`pdf`)
+### Belum Diimplementasikan (Tahap Deployment Cloud)
+- [ ] Konfigurasi/deployment PostgreSQL cloud (TLS/SSL `rejectUnauthorized=true`) dan hosting backend HTTPS/TLS
+- [ ] Verifikasi integrasi akhir terhadap instance cloud dengan `NODE_ENV=production` dan `ENABLE_PLAN_SIMULATION=false`
