@@ -36,6 +36,9 @@ export function createApp(config, {
   const resolvedTransactionRepository = transactionRepository || (pool ? createTransactionRepository(pool) : null);
 
   app.disable('x-powered-by');
+  if (config.nodeEnv === 'production' || config.nodeEnv === 'demo') {
+    app.set('trust proxy', 1);
+  }
   app.use(express.json({ limit: config.http.jsonBodyLimit }));
   app.use('/api', createApiRouter(config, {
     authRepository: resolvedAuthRepository,

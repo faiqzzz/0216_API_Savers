@@ -43,7 +43,8 @@ Loader `.env`, hashing SHA-256 (`node:crypto`), rate limiter IP, dan test runner
 │   ├── utils/                      # appError.js, asyncHandler.js, response.js, token.js
 │   ├── app.js                      # Factory aplikasi Express
 │   └── server.js                   # Entry point server HTTP & graceful shutdown
-├── test/                           # 9 berkas tes otomatis node:test (26/26 lulus)
+├── test/                           # 9 berkas tes otomatis node:test (27/27 lulus)
+├── render.yaml                     # Blueprint deployment Render (tanpa nilai rahasia)
 ├── .env.example                    # Contoh konfigurasi tanpa rahasia
 ├── .gitignore
 ├── package.json
@@ -145,11 +146,28 @@ Loader `.env`, hashing SHA-256 (`node:crypto`), rate limiter IP, dan test runner
 - [x] Endpoint CRUDS Transaksi & Setoran (`GET`/`POST`/`PUT`/`DELETE /api/transactions`) untuk `DEPOSIT`/`INCOME`/`EXPENSE`, idempotensi UUID, rekonsiliasi saldo/status target atomik (`COMPLETED`/`PAUSED`), serta pemajuan jadwal `recurring_plan_id` atomik
 - [x] Endpoint CRUDS fitur `PRO` Rencana Setoran Berkala (`/api/recurring-plans`) dan Anggaran Bulanan (`/api/budgets`) dengan verifikasi role `PRO` dari PostgreSQL, `anchor_day`, serta kalkulasi pemakaian/sisa/ambang (`NORMAL`/`WARNING`/`CRITICAL`)
 - [x] Endpoint Snapshot Laporan (`GET /api/reports/summary?from=...&to=...&format=csv|pdf`) dengan batas 366 hari, 5.000 baris, 10 MB, saldo target historis per akhir tanggal `to`, dan proteksi `format=pdf` khusus `PRO`
-- [x] Endpoint health check `GET /api/health`, penanganan 404/error sesuai [`docs/API_CONTRACT_v0.6.md`](docs/API_CONTRACT_v0.6.md), tes otomatis backend **26/26 lulus**, serta smoke test terhadap PostgreSQL lokal
+- [x] Endpoint health check `GET /api/health`, penanganan 404/error sesuai [`docs/API_CONTRACT_v0.6.md`](docs/API_CONTRACT_v0.6.md), tes otomatis backend **27/27 lulus**, serta smoke test terhadap PostgreSQL lokal
+- [x] Persiapan konfigurasi deployment cloud (`render.yaml`, proteksi TLS PostgreSQL wajib aktif & `trust proxy` di `production`)
 
 ### Catatan Struktur Tabel PostgreSQL
 Database Savers terdiri atas **7 tabel data domain sesuai SRS v0.4** (`users`, `refresh_tokens`, `categories`, `saving_targets`, `transactions`, `recurring_plans`, `monthly_budgets`) dan **1 tabel teknis/metadata `schema_migrations`** yang dibuat oleh `src/db/migrate.js` semata-mata untuk melacak riwayat migrasi agar `npm run db:migrate` bersifat idempoten. Tabel `schema_migrations` bukan entitas bisnis dan tidak dihitung sebagai bagian dari ERD/RAT SRS.
 
+### Panduan Deployment Cloud (Neon PostgreSQL + Render)
+
+Konfigurasi blueprint tersedia di [`render.yaml`](render.yaml) (tanpa nilai rahasia).
+
+1. **Siapkan PostgreSQL di Neon:**
+   - Buat project PostgreSQL 16 (region terdekat, mis. `ap-southeast-1` / Singapore) dan salin connection string TLS (`sslmode=require`) ke secret store, bukan ke Git.
+2. **Siapkan Web Service di Render:**
+   - Hubungkan repositori `faiqzzz/0216_API_Savers` (branch `main`) sebagai Blueprint (`render.yaml`) atau Web Service manual (`Build Command: npm ci --omit=dev`, `Start Command: npm start`, `Health Check Path: /api/health`).
+3. **Pisahkan Variabel Non-Rahasia dan Secret di Render Environment:**
+   - **Non-rahasia (sudah tercantum di `render.yaml`):** `NODE_ENV=production`, `DATABASE_SSL=true`, `DATABASE_SSL_REJECT_UNAUTHORIZED=true`, `ENABLE_PLAN_SIMULATION=false`, `BCRYPT_COST=12`, `JWT_ACCESS_TTL_SECONDS=900`, `REFRESH_TOKEN_TTL_DAYS=7`, `AUTH_RATE_LIMIT_MAX=10`, `AUTH_RATE_LIMIT_WINDOW_SECONDS=60`, `JSON_BODY_LIMIT=100kb`, `DATABASE_POOL_MAX=10`, `DATABASE_CONNECTION_TIMEOUT_MS=5000`, `DATABASE_IDLE_TIMEOUT_MS=30000`. *(Port `PORT` disediakan otomatis oleh Render.)*
+   - **Secret (wajib diisi manual di Render Dashboard -> Environment, tidak pernah di Git):** `DATABASE_URL`, `JWT_ACCESS_SECRET` (acak kuat minimal 32 karakter).
+4. **Jalankan Migrasi & Seed Idempoten:**
+   - Setelah database Neon siap dan `DATABASE_URL` terpasang di environment shell/job, jalankan `npm run db:migrate` lalu `npm run db:seed`.
+5. **Hubungkan Klien Android:**
+   - Arahkan build rilis Android ke domain HTTPS Render (`https://<nama-service>.onrender.com/api/`) melalui `local.properties` atau `-PAPI_BASE_URL=...` (build release Android menolak HTTP cleartext).
+
 ### Belum Diimplementasikan (Tahap Deployment Cloud)
-- [ ] Konfigurasi/deployment PostgreSQL cloud (TLS/SSL `rejectUnauthorized=true`) dan hosting backend HTTPS/TLS
-- [ ] Verifikasi integrasi akhir terhadap instance cloud dengan `NODE_ENV=production` dan `ENABLE_PLAN_SIMULATION=false`
+- [ ] Pembuatan project Neon & layanan Render di dashboard provider serta pengisian secret `DATABASE_URL` dan `JWT_ACCESS_SECRET`
+- [ ] Eksekusi `npm run db:migrate` & `npm run db:seed` pada PostgreSQL cloud dan verifikasi integrasi akhir pada instance production HTTPS/TLS

@@ -1,0 +1,50 @@
+# Blueprint Deployment Render (Free Tier) — Savers Backend REST API
+# Acuan: SRS Savers v0.4 & docs/API_CONTRACT_v0.6.md
+# JANGAN PERNAH mengisi nilai rahasia (DATABASE_URL, JWT_ACCESS_SECRET) di file ini.
+# Semua secret bertanda "sync: false" wajib diisi langsung di Render Dashboard -> Environment.
+
+services:
+  - type: web
+    name: savers-api
+    runtime: node
+    plan: free
+    region: singapore
+    branch: main
+    buildCommand: npm ci --omit=dev
+    startCommand: npm start
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      # --- Variabel Konfigurasi Non-Rahasia ---
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_SSL
+        value: "true"
+      - key: DATABASE_SSL_REJECT_UNAUTHORIZED
+        value: "true"
+      - key: DATABASE_POOL_MAX
+        value: "10"
+      - key: DATABASE_CONNECTION_TIMEOUT_MS
+        value: "5000"
+      - key: DATABASE_IDLE_TIMEOUT_MS
+        value: "30000"
+      - key: JSON_BODY_LIMIT
+        value: 100kb
+      - key: JWT_ACCESS_TTL_SECONDS
+        value: "900"
+      - key: REFRESH_TOKEN_TTL_DAYS
+        value: "7"
+      - key: BCRYPT_COST
+        value: "12"
+      - key: AUTH_RATE_LIMIT_MAX
+        value: "10"
+      - key: AUTH_RATE_LIMIT_WINDOW_SECONDS
+        value: "60"
+      - key: ENABLE_PLAN_SIMULATION
+        value: "false"
+
+      # --- Secret (WAJIB diisi manual di Render Environment / Secret Store) ---
+      - key: DATABASE_URL
+        sync: false
+      - key: JWT_ACCESS_SECRET
+        sync: false

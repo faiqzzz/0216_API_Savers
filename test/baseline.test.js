@@ -49,11 +49,50 @@ test('loadConfig menolak ENABLE_PLAN_SIMULATION=true saat NODE_ENV=production', 
         ...BASE_TEST_ENV,
         NODE_ENV: 'production',
         PORT: '3000',
+        DATABASE_SSL: 'true',
+        DATABASE_SSL_REJECT_UNAUTHORIZED: 'true',
+        BCRYPT_COST: '12',
         ENABLE_PLAN_SIMULATION: 'true',
       }),
     (err) => {
       assert.equal(err.name, 'ConfigValidationError');
       assert.match(err.message, /ENABLE_PLAN_SIMULATION/);
+      return true;
+    },
+  );
+});
+
+test('loadConfig menolak DATABASE_SSL=false atau DATABASE_SSL_REJECT_UNAUTHORIZED=false saat NODE_ENV=production', () => {
+  assert.throws(
+    () =>
+      loadConfig({
+        ...BASE_TEST_ENV,
+        NODE_ENV: 'production',
+        PORT: '3000',
+        BCRYPT_COST: '12',
+        DATABASE_SSL: 'false',
+        DATABASE_SSL_REJECT_UNAUTHORIZED: 'true',
+      }),
+    (err) => {
+      assert.equal(err.name, 'ConfigValidationError');
+      assert.match(err.message, /DATABASE_SSL/);
+      return true;
+    },
+  );
+
+  assert.throws(
+    () =>
+      loadConfig({
+        ...BASE_TEST_ENV,
+        NODE_ENV: 'production',
+        PORT: '3000',
+        BCRYPT_COST: '12',
+        DATABASE_SSL: 'true',
+        DATABASE_SSL_REJECT_UNAUTHORIZED: 'false',
+      }),
+    (err) => {
+      assert.equal(err.name, 'ConfigValidationError');
+      assert.match(err.message, /DATABASE_SSL_REJECT_UNAUTHORIZED/);
       return true;
     },
   );

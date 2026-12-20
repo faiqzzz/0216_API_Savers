@@ -235,6 +235,12 @@ export function loadConfig(envSource, options = {}) {
     );
   }
 
+  if (nodeEnv === 'production' && (!databaseSsl || !databaseSslRejectUnauthorized)) {
+    errors.push(
+      'DATABASE_SSL dan DATABASE_SSL_REJECT_UNAUTHORIZED wajib bernilai "true" saat NODE_ENV=production.',
+    );
+  }
+
   if (errors.length > 0) {
     const error = new Error(
       `Konfigurasi environment tidak valid:\n- ${errors.join('\n- ')}`,
