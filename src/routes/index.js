@@ -6,6 +6,7 @@ import { createDashboardRouter } from './dashboardRoutes.js';
 import { createHealthRouter } from './healthRoutes.js';
 import { createProfileRouter } from './profileRoutes.js';
 import { createRecurringPlanRouter } from './recurringPlanRoutes.js';
+import { createReportRouter } from './reportRoutes.js';
 import { createTargetRouter } from './targetRoutes.js';
 import { createTransactionRouter } from './transactionRoutes.js';
 import { createAuthService } from '../services/authService.js';
@@ -18,6 +19,7 @@ export function createApiRouter(config, {
   dashboardRepository,
   profileRepository,
   recurringPlanRepository,
+  reportRepository,
   targetRepository,
   transactionRepository,
 } = {}) {
@@ -68,6 +70,12 @@ export function createApiRouter(config, {
   if (authRepository && budgetRepository) {
     router.use('/budgets', createBudgetRouter({
       authConfig: config.auth, authRepository, budgetRepository,
+    }));
+  }
+
+  if (authRepository && reportRepository) {
+    router.use('/reports', createReportRouter({
+      authConfig: config.auth, authRepository, reportRepository,
     }));
   }
 

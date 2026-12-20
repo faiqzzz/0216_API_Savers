@@ -6,6 +6,7 @@ import { createCategoryRepository } from './repositories/categoryRepository.js';
 import { createDashboardRepository } from './repositories/dashboardRepository.js';
 import { createProfileRepository } from './repositories/profileRepository.js';
 import { createRecurringPlanRepository } from './repositories/recurringPlanRepository.js';
+import { createReportRepository } from './repositories/reportRepository.js';
 import { createTargetRepository } from './repositories/targetRepository.js';
 import { createTransactionRepository } from './repositories/transactionRepository.js';
 import { notFoundHandler } from './middleware/notFoundHandler.js';
@@ -19,6 +20,7 @@ export function createApp(config, {
   dashboardRepository = null,
   profileRepository = null,
   recurringPlanRepository = null,
+  reportRepository = null,
   targetRepository = null,
   transactionRepository = null,
 } = {}) {
@@ -29,6 +31,7 @@ export function createApp(config, {
   const resolvedDashboardRepository = dashboardRepository || (pool ? createDashboardRepository(pool) : null);
   const resolvedProfileRepository = profileRepository || (pool ? createProfileRepository(pool) : null);
   const resolvedRecurringPlanRepository = recurringPlanRepository || (pool ? createRecurringPlanRepository(pool) : null);
+  const resolvedReportRepository = reportRepository || (pool ? createReportRepository(pool) : null);
   const resolvedTargetRepository = targetRepository || (pool ? createTargetRepository(pool) : null);
   const resolvedTransactionRepository = transactionRepository || (pool ? createTransactionRepository(pool) : null);
 
@@ -41,6 +44,7 @@ export function createApp(config, {
     dashboardRepository: resolvedDashboardRepository,
     profileRepository: resolvedProfileRepository,
     recurringPlanRepository: resolvedRecurringPlanRepository,
+    reportRepository: resolvedReportRepository,
     targetRepository: resolvedTargetRepository,
     transactionRepository: resolvedTransactionRepository,
   }));
